@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">شورما وبيتزا بلس ++</string>
+    <string name="title_activity_main">شورما وبيتزا بلس ++</string>
+    <string name="package_name">com.shawarmaplus.app</string>
+    <string name="custom_url_scheme">com.shawarmaplus.app</string>
+</resources>
