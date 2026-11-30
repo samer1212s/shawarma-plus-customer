@@ -2,18 +2,18 @@
 // React, Tailwind, path-alias, and Nitro plugins. Do not add them again.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
-// Netlify provides NETLIFY=true during its build. Its Nitro serverless output
-// must not use TanStack's SPA prerender preview server (dist/server/server.js).
-// Keep SPA mode enabled for local/Capacitor Android builds.
+// Keep Netlify compatibility when that host builds the project. On Cloudflare,
+// leave the preset unset so the Lovable wrapper can use its Cloudflare default.
 const isNetlify = process.env.NETLIFY === "true";
 
 export default defineConfig({
   // Keep older Chromium/WebView compatibility required by the Android app.
   vite: { build: { target: "chrome72" } },
   tanstackStart: {
+    // Use the project's SSR error wrapper.
+    server: { entry: "server" },
     spa: { enabled: !isNetlify },
     prerender: { enabled: false },
   },
-  // Netlify serves the SSR app through a Nitro function.
-  nitro: { preset: "netlify" },
+  ...(isNetlify ? { nitro: { preset: "netlify" } } : {}),
 });
