@@ -74,7 +74,11 @@ function CustomerHome() {
           customer_phone: customer.phone.trim(),
           fulfillment: orderType,
           delivery_address: orderType === "delivery" ? customer.address.trim() : "",
-          notes: [cartNote.trim(), customer.note.trim()].filter(Boolean).join(" | "),
+          notes: [
+            ...cart.filter(line => line.note.trim()).map(line => `${line.name}: ${line.note.trim()}`),
+            cartNote.trim(),
+            customer.note.trim(),
+          ].filter(Boolean).join(" | "),
           items: cart.map(line => ({ name: line.name, quantity: line.qty, unit_price: line.price })),
         }),
       });
