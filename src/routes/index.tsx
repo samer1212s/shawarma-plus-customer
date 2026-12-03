@@ -20,6 +20,9 @@ export const Route = createFileRoute("/")({
   component: CustomerHome,
 });
 
+const ORDER_API_URL = "https://sifaexgbtwkffkticlcx.supabase.co/functions/v1/restaurant-orders";
+const ORDER_API_KEY = "sb_publishable_Zzi9lzMU52vKHIrPSW0haQ_meHpqR9P";
+
 const pics: Record<string,string> = {
   "لفة شاورما":"shawarma_wrap.jpg", "لفة شاورما دبل":"shawarma_wrap_double.jpg", "حمامة شاورما":"hammam_shawarma.jpg",
   "شاورما عربي":"arabic_shawarma.jpg", "شاورما عربي دبل":"arabic_shawarma_double.jpg", "صحن شاورما":"shawarma_plate.jpg",
@@ -41,6 +44,8 @@ function CustomerHome() {
   const [search,setSearch] = useState("");
   const [cartOpen,setCartOpen] = useState(false);
   const [checkoutOpen,setCheckoutOpen] = useState(false);
+  const [submitting,setSubmitting] = useState(false);
+  const [requestId,setRequestId] = useState<string|null>(null);
   const [sizeItem,setSizeItem] = useState<MenuItem|null>(null);
   const [orderType,setOrderType] = useState<"delivery"|"pickup">("delivery");
   const [customer,setCustomer] = useState({name:"",phone:"",address:"",note:""});
@@ -48,6 +53,46 @@ function CustomerHome() {
   const qty = (id:string)=>cart.filter(l=>l.itemId===id).reduce((n,l)=>n+l.qty,0);
   const add = (item:MenuItem)=> item.priceOptions?.length ? setSizeItem(item) : actions.addItem(item);
   const imageFor = (item:MenuItem)=>`/menu/${pics[item.name] ?? fallbackByCategory[item.categoryId] ?? "logo.png"}`;
+
+  const submitOnlineOrder = async () => {
+    if (submitting) return;
+    if (!customer.name.trim() || !customer.phone.trim() || (orderType === "delivery" && !customer.address.trim())) {
+      toast.error("يرجى إدخال الاسم ورقم الهاتف" + (orderType === "delivery" ? " والعنوان" : ""));
+      return;
+    }
+    if (cart.length === 0) { toast.error("السلة فارغة"); return; }
+    const stableRequestId = requestId ?? crypto.randomUUID();
+    setRequestId(stableRequestId);
+    setSubmitting(true);
+    try {
+      const response = await fetch(ORDER_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", apikey: ORDER_API_KEY },
+        body: JSON.stringify({
+          request_id: stableRequestId,
+          customer_name: customer.name.trim(),
+          customer_phone: customer.phone.trim(),
+          fulfillment: orderType,
+          delivery_address: orderType === "delivery" ? customer.address.trim() : "",
+          notes: [cartNote.trim(), customer.note.trim()].filter(Boolean).join(" | "),
+          items: cart.map(line => ({ name: line.name, quantity: line.qty, unit_price: line.price })),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error(result.error || "تعذر إرسال الطلب");
+      const orderNumber = result.order?.order_number;
+      actions.clearCart();
+      setCustomer({ name: "", phone: "", address: "", note: "" });
+      setRequestId(null);
+      setCheckoutOpen(false);
+      setCartOpen(false);
+      toast.success(`تم استلام طلبك بنجاح${orderNumber ? ` رقم الطلب #${orderNumber}` : ""}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر الاتصال بالمطعم. حاول مرة ثانية");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return <div className="min-h-screen bg-[#f7f4ef] text-[#241b16]" dir="rtl">
     <header className="customer-hero">
@@ -82,7 +127,7 @@ function CustomerHome() {
 
     <Dialog open={!!sizeItem} onOpenChange={v=>!v&&setSizeItem(null)}><DialogContent dir="rtl" className="max-w-sm"><DialogHeader><DialogTitle className="text-right">{sizeItem?.name}</DialogTitle><DialogDescription className="text-right">اختر الحجم والسعر</DialogDescription></DialogHeader><div className="grid grid-cols-3 gap-2">{sizeItem?.priceOptions?.map(p=><Button key={p} onClick={()=>{actions.addItem(sizeItem,p);setSizeItem(null)}} className="h-14 bg-[#281a13] font-black text-amber-300">{p} ₪</Button>)}</div></DialogContent></Dialog>
 
-    <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}><DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto sm:max-w-md"><DialogHeader><DialogTitle className="text-right text-xl font-black">بيانات الطلب</DialogTitle><DialogDescription className="text-right">اختر التوصيل أو الاستلام، والدفع نقداً فقط.</DialogDescription></DialogHeader><div className="space-y-3"><div className="grid grid-cols-2 gap-2"><button onClick={()=>setOrderType("delivery")} className={`rounded-xl border p-3 font-bold ${orderType==="delivery"?"border-amber-600 bg-amber-50":"border-stone-200"}`}><Truck className="mx-auto mb-1"/>توصيل</button><button onClick={()=>setOrderType("pickup")} className={`rounded-xl border p-3 font-bold ${orderType==="pickup"?"border-amber-600 bg-amber-50":"border-stone-200"}`}><Store className="mx-auto mb-1"/>استلام من المطعم</button></div><Input placeholder="الاسم" value={customer.name} onChange={e=>setCustomer({...customer,name:e.target.value})}/><Input placeholder="رقم الهاتف" inputMode="tel" value={customer.phone} onChange={e=>setCustomer({...customer,phone:e.target.value})}/>{orderType==="delivery"&&<Input placeholder="العنوان بالتفصيل" value={customer.address} onChange={e=>setCustomer({...customer,address:e.target.value})}/>}<Textarea placeholder="ملاحظات إضافية" value={customer.note} onChange={e=>setCustomer({...customer,note:e.target.value})}/><div className="rounded-xl bg-stone-100 p-3 text-sm"><p className="font-black">طريقة الدفع: نقداً</p><p className="mt-1 text-stone-600">{orderType==="delivery"?"الدفع عند وصول طلب التوصيل":"الدفع عند استلام الطلب من المطعم"}</p></div><Button className="h-12 w-full bg-[#281a13] font-black text-amber-300" onClick={()=>toast.info("واجهة الطلب جاهزة للربط. إرسال الطلب الفعلي سيتفعّل بعد ربط قاعدة البيانات ولوحة الكاشير.")}>تأكيد البيانات</Button><p className="text-center text-xs leading-5 text-stone-500">هذه نسخة أولية للواجهة؛ لن يتم إرسال طلب حقيقي قبل تفعيل الربط السحابي.</p></div></DialogContent></Dialog>
+    <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}><DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto sm:max-w-md"><DialogHeader><DialogTitle className="text-right text-xl font-black">بيانات الطلب</DialogTitle><DialogDescription className="text-right">اختر التوصيل أو الاستلام، والدفع نقداً فقط.</DialogDescription></DialogHeader><div className="space-y-3"><div className="grid grid-cols-2 gap-2"><button onClick={()=>setOrderType("delivery")} className={`rounded-xl border p-3 font-bold ${orderType==="delivery"?"border-amber-600 bg-amber-50":"border-stone-200"}`}><Truck className="mx-auto mb-1"/>توصيل</button><button onClick={()=>setOrderType("pickup")} className={`rounded-xl border p-3 font-bold ${orderType==="pickup"?"border-amber-600 bg-amber-50":"border-stone-200"}`}><Store className="mx-auto mb-1"/>استلام من المطعم</button></div><Input placeholder="الاسم" value={customer.name} onChange={e=>setCustomer({...customer,name:e.target.value})}/><Input placeholder="رقم الهاتف" inputMode="tel" value={customer.phone} onChange={e=>setCustomer({...customer,phone:e.target.value})}/>{orderType==="delivery"&&<Input placeholder="العنوان بالتفصيل" value={customer.address} onChange={e=>setCustomer({...customer,address:e.target.value})}/>}<Textarea placeholder="ملاحظات إضافية" value={customer.note} onChange={e=>setCustomer({...customer,note:e.target.value})}/><div className="rounded-xl bg-stone-100 p-3 text-sm"><p className="font-black">طريقة الدفع: نقداً</p><p className="mt-1 text-stone-600">{orderType==="delivery"?"الدفع عند وصول طلب التوصيل":"الدفع عند استلام الطلب من المطعم"}</p></div><Button disabled={submitting} className="h-12 w-full bg-[#281a13] font-black text-amber-300" onClick={submitOnlineOrder}>{submitting ? "جارٍ إرسال الطلب..." : "تأكيد وإرسال الطلب"}</Button><p className="text-center text-xs leading-5 text-stone-500">سيتم إرسال طلبك مباشرة إلى المطعم، والدفع نقداً عند الاستلام أو التوصيل.</p></div></DialogContent></Dialog>
     <footer className="bg-[#211711] px-4 py-7 text-center text-sm text-white/70"><p className="font-black text-amber-300">شورما وبيتزا بلس ++</p><p className="mt-2">المنطقة الجنوبية - دوار المختار</p><p className="mt-1">0597161413</p></footer>
   </div>;
 }
