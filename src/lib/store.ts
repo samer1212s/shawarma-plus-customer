@@ -139,6 +139,9 @@ export const actions = {
   updateSettings(patch: Partial<PrinterSettings>) {
     set((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
   },
+  replaceMenu(categories: Category[], items: MenuItem[]) {
+    set((s) => ({ ...s, categories, items }));
+  },
   resetMenu() {
     const seed = createSeedState();
     set((s) => ({ ...s, categories: seed.categories, items: seed.items }));
