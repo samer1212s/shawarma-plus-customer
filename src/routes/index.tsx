@@ -39,7 +39,7 @@ function CustomerHome() {
   useEffect(() => {
     let alive = true;
     publicMenu().then(({ categories: remoteCategories, products: remoteProducts }) => {
-      if (!alive || !remoteCategories?.length) return;
+      if (!alive) return;
       actions.replaceMenu(
         remoteCategories.map((c: any) => ({ id: c.id, name: c.name, sort: c.sort_order, active: c.is_active })),
         (remoteProducts || []).map((p: any) => ({ id: p.id, categoryId: p.category_id, name: p.name, price: Number(p.price), priceOptions: Array.isArray(p.price_options) ? p.price_options.map(Number) : [], active: p.is_available, description: p.description || "", imageUrl: p.image_url || null }))
