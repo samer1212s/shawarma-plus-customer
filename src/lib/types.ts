@@ -3,6 +3,7 @@ export interface Category {
   id: string;
   name: string;
   sort: number;
+  active?: boolean;
 }
 
 export interface MenuItem {
@@ -13,6 +14,8 @@ export interface MenuItem {
   /** When set, staff pick one of these prices (size) when adding the item. */
   priceOptions?: number[];
   active: boolean;
+  description?: string;
+  imageUrl?: string | null;
 }
 
 export interface OrderLine {
