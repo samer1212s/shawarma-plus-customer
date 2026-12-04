@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { LockKeyhole, LogOut, Plus, Save, Trash2, Upload, RefreshCw, ArrowRight, Image as ImageIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +33,7 @@ function AdminPage() {
     if (!form.category_id && c?.[0]) setForm(v=>({...v,category_id:c[0].id}));
   };
   useEffect(()=>{ let live=true; (async()=>{ try { const s=await managerSession(); if(s&&live){setSession(s);await load(s);} } catch { saveAdminSession(null); } })(); return ()=>{live=false}; },[]);
-  const login = async (e: React.FormEvent) => {
+  const login = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
     try {
       const data=await authRequest("token?grant_type=password",{email:email.trim(),password});
