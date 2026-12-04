@@ -44,10 +44,56 @@ function CustomerHome() {
   const [sizeItem,setSizeItem] = useState<MenuItem|null>(null);
   const [orderType,setOrderType] = useState<"delivery"|"pickup">("delivery");
   const [customer,setCustomer] = useState({name:"",phone:"",address:"",note:""});
+  const [isSubmitting,setIsSubmitting] = useState(false);
   const shown = items.filter(i=>i.active && (search.trim() ? i.name.includes(search.trim()) : i.categoryId===current) && i.categoryId!=="delivery");
   const qty = (id:string)=>cart.filter(l=>l.itemId===id).reduce((n,l)=>n+l.qty,0);
   const add = (item:MenuItem)=> item.priceOptions?.length ? setSizeItem(item) : actions.addItem(item);
   const imageFor = (item:MenuItem)=>`/menu/${pics[item.name] ?? fallbackByCategory[item.categoryId] ?? "logo.png"}`;
+
+  const submitOnlineOrder = async () => {
+    if (isSubmitting) return;
+    if (!customer.name.trim() || !customer.phone.trim() || (orderType === "delivery" && !customer.address.trim())) {
+      toast.error("يرجى إدخال الاسم ورقم الهاتف والعنوان للتوصيل");
+      return;
+    }
+    if (!cart.length) {
+      toast.error("السلة فارغة");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const lineNotes = cart.filter(line => line.note.trim()).map(line => `${line.name}: ${line.note.trim()}`);
+      const notes = [customer.note.trim(), cartNote.trim(), ...lineNotes].filter(Boolean).join("\\n").slice(0, 1000);
+      const response = await fetch("https://sifaexgbtwkffkticlcx.supabase.co/functions/v1/restaurant-orders", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpZmFleGdidHdrZmZrdGljbGN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4Mjg5MjAsImV4cCI6MjEwMjQwNDkyMH0.WUcyF4HAf7_cUtElFl1U3n4RvKhfn6HM2XuSGh5BsWk"
+        },
+        body: JSON.stringify({
+          action: "submit",
+          request_id: crypto.randomUUID(),
+          customer_name: customer.name.trim(),
+          customer_phone: customer.phone.trim(),
+          fulfillment: orderType,
+          delivery_address: orderType === "delivery" ? customer.address.trim() : "",
+          notes,
+          items: cart.map(line => ({ name: line.name, quantity: line.qty, unit_price: line.price }))
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.ok) throw new Error(result.error || "تعذر إرسال الطلب");
+      actions.clearCart();
+      setCheckoutOpen(false);
+      setCartOpen(false);
+      setCustomer({name:"",phone:"",address:"",note:""});
+      toast.success(`تم إرسال طلبك بنجاح! رقم الطلب #${result.order?.order_number ?? ""}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "تعذر إرسال الطلب حالياً، حاول مرة أخرى");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return <div className="min-h-screen bg-[#f7f4ef] text-[#241b16]" dir="rtl">
     <header className="customer-hero">
@@ -82,7 +128,7 @@ function CustomerHome() {
 
     <Dialog open={!!sizeItem} onOpenChange={v=>!v&&setSizeItem(null)}><DialogContent dir="rtl" className="max-w-sm"><DialogHeader><DialogTitle className="text-right">{sizeItem?.name}</DialogTitle><DialogDescription className="text-right">اختر الحجم والسعر</DialogDescription></DialogHeader><div className="grid grid-cols-3 gap-2">{sizeItem?.priceOptions?.map(p=><Button key={p} onClick={()=>{actions.addItem(sizeItem,p);setSizeItem(null)}} className="h-14 bg-[#281a13] font-black text-amber-300">{p} ₪</Button>)}</div></DialogContent></Dialog>
 
-    <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}><DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto sm:max-w-md"><DialogHeader><DialogTitle className="text-right text-xl font-black">بيانات الطلب</DialogTitle><DialogDescription className="text-right">اختر التوصيل أو الاستلام، والدفع نقداً فقط.</DialogDescription></DialogHeader><div className="space-y-3"><div className="grid grid-cols-2 gap-2"><button onClick={()=>setOrderType("delivery")} className={`rounded-xl border p-3 font-bold ${orderType==="delivery"?"border-amber-600 bg-amber-50":"border-stone-200"}`}><Truck className="mx-auto mb-1"/>توصيل</button><button onClick={()=>setOrderType("pickup")} className={`rounded-xl border p-3 font-bold ${orderType==="pickup"?"border-amber-600 bg-amber-50":"border-stone-200"}`}><Store className="mx-auto mb-1"/>استلام من المطعم</button></div><Input placeholder="الاسم" value={customer.name} onChange={e=>setCustomer({...customer,name:e.target.value})}/><Input placeholder="رقم الهاتف" inputMode="tel" value={customer.phone} onChange={e=>setCustomer({...customer,phone:e.target.value})}/>{orderType==="delivery"&&<Input placeholder="العنوان بالتفصيل" value={customer.address} onChange={e=>setCustomer({...customer,address:e.target.value})}/>}<Textarea placeholder="ملاحظات إضافية" value={customer.note} onChange={e=>setCustomer({...customer,note:e.target.value})}/><div className="rounded-xl bg-stone-100 p-3 text-sm"><p className="font-black">طريقة الدفع: نقداً</p><p className="mt-1 text-stone-600">{orderType==="delivery"?"الدفع عند وصول طلب التوصيل":"الدفع عند استلام الطلب من المطعم"}</p></div><Button className="h-12 w-full bg-[#281a13] font-black text-amber-300" onClick={()=>toast.info("واجهة الطلب جاهزة للربط. إرسال الطلب الفعلي سيتفعّل بعد ربط قاعدة البيانات ولوحة الكاشير.")}>تأكيد البيانات</Button><p className="text-center text-xs leading-5 text-stone-500">هذه نسخة أولية للواجهة؛ لن يتم إرسال طلب حقيقي قبل تفعيل الربط السحابي.</p></div></DialogContent></Dialog>
+    <Dialog open={checkoutOpen} onOpenChange={setCheckoutOpen}><DialogContent dir="rtl" className="max-h-[90vh] overflow-y-auto sm:max-w-md"><DialogHeader><DialogTitle className="text-right text-xl font-black">بيانات الطلب</DialogTitle><DialogDescription className="text-right">اختر التوصيل أو الاستلام، والدفع نقداً فقط.</DialogDescription></DialogHeader><div className="space-y-3"><div className="grid grid-cols-2 gap-2"><button onClick={()=>setOrderType("delivery")} className={`rounded-xl border p-3 font-bold ${orderType==="delivery"?"border-amber-600 bg-amber-50":"border-stone-200"}`}><Truck className="mx-auto mb-1"/>توصيل</button><button onClick={()=>setOrderType("pickup")} className={`rounded-xl border p-3 font-bold ${orderType==="pickup"?"border-amber-600 bg-amber-50":"border-stone-200"}`}><Store className="mx-auto mb-1"/>استلام من المطعم</button></div><Input placeholder="الاسم" value={customer.name} onChange={e=>setCustomer({...customer,name:e.target.value})}/><Input placeholder="رقم الهاتف" inputMode="tel" value={customer.phone} onChange={e=>setCustomer({...customer,phone:e.target.value})}/>{orderType==="delivery"&&<Input placeholder="العنوان بالتفصيل" value={customer.address} onChange={e=>setCustomer({...customer,address:e.target.value})}/>}<Textarea placeholder="ملاحظات إضافية" value={customer.note} onChange={e=>setCustomer({...customer,note:e.target.value})}/><div className="rounded-xl bg-stone-100 p-3 text-sm"><p className="font-black">طريقة الدفع: نقداً</p><p className="mt-1 text-stone-600">{orderType==="delivery"?"الدفع عند وصول طلب التوصيل":"الدفع عند استلام الطلب من المطعم"}</p></div><Button className="h-12 w-full bg-[#281a13] font-black text-amber-300" disabled={isSubmitting} onClick={submitOnlineOrder}>{isSubmitting ? "جارٍ إرسال الطلب..." : "تأكيد وإرسال الطلب"}</Button><p className="text-center text-xs leading-5 text-stone-500">سيتم إرسال طلبك مباشرة إلى المطعم بعد التأكيد.</p></div></DialogContent></Dialog>
     <footer className="bg-[#211711] px-4 py-7 text-center text-sm text-white/70"><p className="font-black text-amber-300">شورما وبيتزا بلس ++</p><p className="mt-2">المنطقة الجنوبية - دوار المختار</p><p className="mt-1">0597161413</p></footer>
   </div>;
 }
