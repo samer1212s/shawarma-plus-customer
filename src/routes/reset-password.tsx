@@ -16,22 +16,57 @@ function ResetPasswordPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-    const params = new URLSearchParams(window.location.search);
-    const token = hash.get("access_token");
-    const type = hash.get("type");
-    const queryError = params.get("error_description") || params.get("error");
-    if (queryError) {
-      setError(queryError.includes("expired") || params.get("error_code") === "otp_expired"
-        ? "انتهت صلاحية رابط الاستعادة. ارجع إلى لوحة الإدارة واطلب رابطاً جديداً."
-        : queryError);
-    } else if (token && type === "recovery") {
-      setAccessToken(token);
-      setReady(true);
-      window.history.replaceState({}, document.title, window.location.pathname);
-    } else {
-      setError("رابط الاستعادة غير مكتمل أو انتهت صلاحيته. اطلب رابطاً جديداً من صفحة الإدارة.");
-    }
+    let cancelled = false;
+    const loadRecovery = async () => {
+      const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+      const params = new URLSearchParams(window.location.search);
+      const queryError = params.get("error_description") || params.get("error");
+      if (queryError) {
+        if (!cancelled) setError(params.get("error_code") === "otp_expired" || queryError.toLowerCase().includes("expired")
+          ? "انتهت صلاحية رابط الاستعادة. ارجع إلى لوحة الإدارة واطلب رابطاً جديداً."
+          : queryError);
+        return;
+      }
+
+      // Supabase may return recovery credentials in the URL hash or query string.
+      const token = hash.get("access_token") || params.get("access_token");
+      const type = hash.get("type") || params.get("type");
+      if (token && type === "recovery") {
+        if (!cancelled) {
+          setAccessToken(token);
+          setReady(true);
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
+        return;
+      }
+
+      // Also support email templates that redirect with token_hash instead of a session hash.
+      const tokenHash = params.get("token_hash");
+      if (tokenHash && (params.get("type") === "recovery" || !params.get("type"))) {
+        try {
+          const response = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+            method: "POST",
+            headers: { apikey: SUPABASE_ANON_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ token_hash: tokenHash, type: "recovery" }),
+          });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok || !data.access_token) throw new Error(data.msg || data.message || "رابط الاستعادة غير صالح أو انتهت صلاحيته");
+          if (!cancelled) {
+            setAccessToken(data.access_token);
+            setReady(true);
+            window.history.replaceState({}, document.title, window.location.pathname);
+          }
+          return;
+        } catch (err) {
+          if (!cancelled) setError(err instanceof Error ? err.message : "تعذر التحقق من رابط الاستعادة");
+          return;
+        }
+      }
+
+      if (!cancelled) setError("لم يصل رمز الاستعادة إلى صفحة تغيير كلمة المرور. اطلب رابطاً جديداً، وتأكد من إضافة رابط /reset-password إلى Redirect URLs في Supabase.");
+    };
+    void loadRecovery();
+    return () => { cancelled = true; };
   }, []);
 
   const submit = async (event: FormEvent) => {
