@@ -1,7 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Clock3, Minus, Plus, Search, ShoppingBag, Store, Truck } from "lucide-react";
 import { actions, useAppState } from "@/lib/store";
+import { publicMenu } from "@/lib/supabase";
 import { cartCount, cartTotal, formatILS, lineTotal } from "@/lib/order-logic";
 import type { MenuItem } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,17 @@ function CustomerHome() {
   const items = useAppState(s=>s.items);
   const cart = useAppState(s=>s.cart);
   const cartNote = useAppState(s=>s.cartNote);
+  useEffect(() => {
+    let alive = true;
+    publicMenu().then(({ categories: remoteCategories, products: remoteProducts }) => {
+      if (!alive || !remoteCategories?.length) return;
+      actions.replaceMenu(
+        remoteCategories.map((c: any) => ({ id: c.id, name: c.name, sort: c.sort_order, active: c.is_active })),
+        (remoteProducts || []).map((p: any) => ({ id: p.id, categoryId: p.category_id, name: p.name, price: Number(p.price), priceOptions: Array.isArray(p.price_options) ? p.price_options.map(Number) : [], active: p.is_available, description: p.description || "", imageUrl: p.image_url || null }))
+      );
+    }).catch((error) => console.warn("Menu database sync unavailable; showing cached menu.", error));
+    return () => { alive = false; };
+  }, []);
   const sorted = useMemo(()=>[...categories].sort((a,b)=>a.sort-b.sort),[categories]);
   const [active,setActive] = useState<string>("");
   const current = sorted.some(c=>c.id===active) ? active : sorted[0]?.id ?? "";
@@ -48,7 +60,7 @@ function CustomerHome() {
   const shown = items.filter(i=>i.active && (search.trim() ? i.name.includes(search.trim()) : i.categoryId===current) && i.categoryId!=="delivery");
   const qty = (id:string)=>cart.filter(l=>l.itemId===id).reduce((n,l)=>n+l.qty,0);
   const add = (item:MenuItem)=> item.priceOptions?.length ? setSizeItem(item) : actions.addItem(item);
-  const imageFor = (item:MenuItem)=>`/menu/${pics[item.name] ?? fallbackByCategory[item.categoryId] ?? "logo.png"}`;
+  const imageFor = (item:MenuItem)=>item.imageUrl || `/menu/${pics[item.name] ?? fallbackByCategory[item.categoryId] ?? "logo.png"}`;
 
   const submitOnlineOrder = async () => {
     if (isSubmitting) return;
@@ -115,7 +127,7 @@ function CustomerHome() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {shown.map(item=><article key={item.id} className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-black/5 transition hover:-translate-y-1 hover:shadow-lg">
           <div className="relative aspect-[4/3] overflow-hidden bg-stone-100"><img src={imageFor(item)} alt={item.name} className="h-full w-full object-cover" loading="lazy"/><span className="absolute right-2 top-2 rounded-full bg-white/90 px-2 py-1 text-[10px] font-black text-[#8b5b1d]">بلس ++</span></div>
-          <div className="p-3"><h4 className="min-h-11 text-sm font-black leading-6">{item.name}</h4><div className="mt-2 flex items-center justify-between gap-2"><span className="text-sm font-black text-[#a66a1e]">{item.priceOptions?.length?`${item.priceOptions[0]} ₪ +`:formatILS(item.price)}</span><button onClick={()=>add(item)} className="grid h-9 w-9 place-items-center rounded-xl bg-[#281a13] text-amber-300 shadow"><Plus className="h-5 w-5"/></button></div></div>
+          <div className="p-3"><h4 className="min-h-11 text-sm font-black leading-6">{item.name}</h4>{item.description&&<p className="mt-1 line-clamp-2 text-xs leading-5 text-stone-500">{item.description}</p>}<div className="mt-2 flex items-center justify-between gap-2"><span className="text-sm font-black text-[#a66a1e]">{item.priceOptions?.length?`${item.priceOptions[0]} ₪ +`:formatILS(item.price)}</span><button onClick={()=>add(item)} className="grid h-9 w-9 place-items-center rounded-xl bg-[#281a13] text-amber-300 shadow"><Plus className="h-5 w-5"/></button></div></div>
         </article>)}
       </div>
       {shown.length===0&&<div className="rounded-2xl bg-white p-10 text-center text-stone-500">ما لقينا أصناف مطابقة لبحثك.</div>}
