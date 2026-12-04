@@ -1,7 +1,7 @@
 export const SUPABASE_URL = "https://sifaexgbtwkffkticlcx.supabase.co";
 export const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNpZmFleGdidHdrZmZrdGljbGN4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4Mjg5MjAsImV4cCI6MjEwMjQwNDkyMH0.WUcyF4HAf7_cUtElFl1U3n4RvKhfn6HM2XuSGh5BsWk";
 const SESSION_KEY = "shawarma-admin-session-v1";
-export type AdminSession = { access_token: string; refresh_token: string; expires_at?: number; user: { id: string; email: string } };
+export type AdminSession = { access_token: string; refresh_token: string; expires_at?: number | undefined; user: { id: string; email: string } };
 export function readAdminSession(): AdminSession | null {
   if (typeof window === "undefined") return null;
   try { const value = localStorage.getItem(SESSION_KEY); return value ? JSON.parse(value) as AdminSession : null; } catch { return null; }
